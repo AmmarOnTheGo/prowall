@@ -1,0 +1,184 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+  }
+
+  html,
+  body {
+    background-color: #09090b;
+    color: #f4f4f5;
+    overflow-x: hidden;
+  }
+}
+
+.font-display {
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.font-mono-tech {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* Glassmorphic studio toolbar */
+.glass-dock {
+  background: rgba(15, 15, 19, 0.72);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  box-shadow:
+    0 24px 64px -16px rgba(0, 0, 0, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.glass-surface {
+  background: rgba(24, 24, 27, 0.65);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Custom sleek chromatic studio range slider */
+input[type='range'].studio-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 5px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, rgba(139, 92, 246, 0.35), rgba(236, 72, 153, 0.35), rgba(34, 211, 238, 0.35));
+  outline: none;
+  cursor: pointer;
+}
+
+input[type='range'].studio-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #ffffff 0%, #e0e7ff 100%);
+  border: 2px solid #09090b;
+  box-shadow: 0 0 0 1.5px rgba(192, 132, 252, 0.65), 0 0 12px rgba(56, 189, 248, 0.45);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+input[type='range'].studio-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 3px rgba(217, 70, 239, 0.35), 0 0 16px rgba(34, 211, 238, 0.65);
+}
+
+input[type='range'].studio-slider::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #ffffff 0%, #e0e7ff 100%);
+  border: 2px solid #09090b;
+  box-shadow: 0 0 0 1.5px rgba(192, 132, 252, 0.65), 0 0 12px rgba(56, 189, 248, 0.45);
+  transition: transform 0.15s ease;
+}
+
+/* Luminous prismatic brand gradient */
+.text-pro-gradient {
+  background: linear-gradient(110deg, #818cf8 0%, #e879f9 36%, #22d3ee 72%, #fbbf24 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.bg-pro-gradient {
+  background: linear-gradient(110deg, #6366f1 0%, #d946ef 52%, #06b6d4 100%);
+}
+
+.pro-hairline {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(99, 102, 241, 0.55) 22%,
+    rgba(217, 70, 239, 0.65) 50%,
+    rgba(34, 211, 238, 0.55) 78%,
+    transparent 100%
+  );
+}
+
+/* Custom circular color input */
+input[type='color'].studio-color {
+  -webkit-appearance: none;
+  appearance: none;
+  border: none;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type='color'].studio-color::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+input[type='color'].studio-color::-webkit-color-swatch {
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  border-radius: 9999px;
+}
+
+input[type='color'].studio-color::-moz-color-swatch {
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  border-radius: 9999px;
+}
+
+/* Hide scrollbar utility for horizontal pill strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Subtle scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #09090b;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-toast-in {
+  animation: toastIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes modalFade {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-modal-in {
+  animation: modalFade 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
