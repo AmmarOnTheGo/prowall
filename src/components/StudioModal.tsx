@@ -12,6 +12,7 @@ import {
   Pause,
   Eye,
   EyeOff,
+  Sparkles,
 } from 'lucide-react';
 import {
   ExportResolution,
@@ -20,9 +21,12 @@ import {
   WallpaperConfig,
 } from '../types/wallpaper';
 import {
+  ALL_CATEGORIES,
   CATEGORY_META,
   CURATED_PALETTES,
   EXPORT_RESOLUTIONS,
+  MACBOOK_RETINA_RESOLUTION,
+  STANDARD_HD_RESOLUTION,
   generateRandomSeed,
 } from '../data/presets';
 import { getWallpaperEngine } from '../engine/webglEngine';
@@ -39,8 +43,6 @@ interface StudioModalProps {
   ) => Promise<void>;
 }
 
-const CATEGORIES: WallpaperCategory[] = ['mesh', 'waves', 'geometric', 'space'];
-
 export function StudioModal({
   wallpaper,
   onChange,
@@ -51,16 +53,18 @@ export function StudioModal({
   const [laptopMode, setLaptopMode] = useState(false);
   const [osStyle, setOsStyle] = useState<DesktopOverlayStyle>('macos');
   const [selectedRes, setSelectedRes] = useState<ExportResolution>(
-    EXPORT_RESOLUTIONS[0] // Default: 4K UHD (3840x2160)
+    STANDARD_HD_RESOLUTION // Standard HD (1920x1080) paired alongside dedicated MacBook Retina CTA
   );
   const [resMenuOpen, setResMenuOpen] = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
+  const [engineMenuOpen, setEngineMenuOpen] = useState(false);
+  const [exportingTarget, setExportingTarget] = useState<'standard' | 'retina' | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [dockVisible, setDockVisible] = useState(true);
   const [shuffling, setShuffling] = useState(false);
 
   const timeRef = useRef(0);
   const resMenuRef = useRef<HTMLDivElement | null>(null);
+  const engineMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Lock page scroll on both html and body while modal is open
   useEffect(() => {
@@ -74,17 +78,20 @@ export function StudioModal({
     };
   }, []);
 
-  // Close resolution menu on outside click
+  // Close menus on outside click
   useEffect(() => {
-    if (!resMenuOpen) return;
+    if (!resMenuOpen && !engineMenuOpen) return;
     const handleClick = (e: MouseEvent) => {
       if (resMenuRef.current && !resMenuRef.current.contains(e.target as Node)) {
         setResMenuOpen(false);
       }
+      if (engineMenuRef.current && !engineMenuRef.current.contains(e.target as Node)) {
+        setEngineMenuOpen(false);
+      }
     };
     window.addEventListener('mousedown', handleClick);
     return () => window.removeEventListener('mousedown', handleClick);
-  }, [resMenuOpen]);
+  }, [resMenuOpen, engineMenuOpen]);
 
   const handleNewVariation = useCallback(() => {
     setShuffling(true);
@@ -102,8 +109,12 @@ export function StudioModal({
         return;
       }
       if (e.key === 'Escape') {
-        if (resMenuOpen) setResMenuOpen(false);
-        else onClose();
+        if (resMenuOpen || engineMenuOpen) {
+          setResMenuOpen(false);
+          setEngineMenuOpen(false);
+        } else {
+          onClose();
+        }
       } else if (e.key.toLowerCase() === 'r') {
         handleNewVariation();
       } else if (e.key.toLowerCase() === 'l') {
@@ -112,7 +123,7 @@ export function StudioModal({
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [onClose, handleNewVariation, resMenuOpen]);
+  }, [onClose, handleNewVariation, resMenuOpen, engineMenuOpen]);
 
   // Render live canvas whenever config, view mode, window size, or motion changes
   useEffect(() => {
@@ -127,8 +138,8 @@ export function StudioModal({
         return [Math.round(1440 * Math.min(dpr, 1.5)), Math.round(900 * Math.min(dpr, 1.5))];
       }
       const w = Math.min(Math.round(window.innerWidth * dpr), 2560);
-      const h = Math.min(Math.round(window.innerHeight * dpr), 1440);
-      return [Math.max(640, w), Math.max(360, h)];
+      const h = Math.min(Math.round(window.innerHeight * dpr), 1600);
+      return [Math.max(640, w), Math.max(400, h)];
     };
 
     const drawFrame = () => {
@@ -187,6 +198,7 @@ export function StudioModal({
       variant,
       subtitle: CATEGORY_META[category].variants[variant],
     });
+    setEngineMenuOpen(false);
   };
 
   const handleVariantChange = (variant: number) => {
@@ -197,18 +209,34 @@ export function StudioModal({
     });
   };
 
-  const handleDownloadClick = async () => {
-    if (isExporting) return;
-    setIsExporting(true);
+  const handleStandardDownload = async () => {
+    if (exportingTarget) return;
+    setExportingTarget('standard');
     setResMenuOpen(false);
-    // Allow button spinner to paint before GPU 4K sync render
     await new Promise((r) => setTimeout(r, 30));
     try {
       await onExport(wallpaper, selectedRes, timeRef.current);
     } finally {
-      setIsExporting(false);
+      setExportingTarget(null);
     }
   };
+
+  const handleRetinaDownload = async () => {
+    if (exportingTarget) return;
+    setExportingTarget('retina');
+    setResMenuOpen(false);
+    await new Promise((r) => setTimeout(r, 30));
+    try {
+      // If user picked 14" Retina in dropdown, honor it; otherwise export flagship 16" Retina 3456x2234
+      const retinaTarget = selectedRes.isRetina ? selectedRes : MACBOOK_RETINA_RESOLUTION;
+      await onExport(wallpaper, retinaTarget, timeRef.current);
+    } finally {
+      setExportingTarget(null);
+    }
+  };
+
+  const activeRetinaSpec = selectedRes.isRetina ? selectedRes : MACBOOK_RETINA_RESOLUTION;
+  const activeCatMeta = CATEGORY_META[wallpaper.category];
 
   const liveCanvas = (
     <canvas
@@ -230,7 +258,7 @@ export function StudioModal({
           <div className="absolute inset-0">{liveCanvas}</div>
         ) : (
           <div
-            className="absolute inset-0 flex items-center justify-center px-4 sm:px-8 pt-[72px] pb-[205px] overflow-hidden transition-colors duration-500"
+            className="absolute inset-0 flex items-center justify-center px-4 sm:px-8 pt-[78px] pb-[205px] overflow-hidden transition-colors duration-500"
             style={{
               background: `radial-gradient(ellipse 70% 58% at 50% 42%, ${wallpaper.colors.primary}44 0%, ${wallpaper.colors.secondary}22 36%, #07070b 74%, #050507 100%)`,
             }}
@@ -240,9 +268,9 @@ export function StudioModal({
         )}
 
         {/* Top Floating Glassmorphic Toolbar */}
-        <div className="absolute top-4 inset-x-4 z-30 flex items-center justify-between gap-3 pointer-events-none">
-          {/* Left: Close + Title + Engine switcher */}
-          <div className="pointer-events-auto glass-dock rounded-xl px-2.5 py-2 flex items-center gap-2.5 max-w-[55vw] sm:max-w-none">
+        <div className="absolute top-4 inset-x-4 z-30 flex items-center justify-between gap-2.5 pointer-events-none flex-wrap lg:flex-nowrap">
+          {/* Left: Close + Title + Engine Switcher Dropdown */}
+          <div className="pointer-events-auto glass-dock rounded-xl px-2.5 py-2 flex items-center gap-2.5">
             <button
               type="button"
               onClick={onClose}
@@ -257,43 +285,73 @@ export function StudioModal({
 
             <div className="min-w-0 pr-1">
               <div className="flex items-center gap-2">
-                <h2 className="text-[13px] font-semibold text-white truncate">
+                <h2 className="text-[13px] font-semibold text-white truncate max-w-[160px] sm:max-w-[200px]">
                   {wallpaper.name}
                 </h2>
                 <span className="hidden md:inline text-[11px] font-mono-tech text-zinc-400">
                   #{wallpaper.seed}
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-400 truncate hidden sm:block">
-                {CATEGORY_META[wallpaper.category].label} · {wallpaper.subtitle}
-              </p>
+              <div className="hidden sm:flex items-center gap-1.5 mt-0.5">
+                <span className="text-[10px] font-mono-tech px-1.5 py-0.2 rounded bg-white/[0.06] text-zinc-300 border border-white/[0.08]">
+                  Standard HD
+                </span>
+                <span className="text-[10px] font-mono-tech px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-200 border border-cyan-400/30">
+                  MacBook Retina 16:10
+                </span>
+              </div>
             </div>
 
-            {/* Quick Engine Category Switcher (Desktop) */}
-            <div className="hidden xl:flex items-center gap-1 pl-2 border-l border-white/10">
-              {CATEGORIES.map((cat) => {
-                const active = wallpaper.category === cat;
-                const catMeta = CATEGORY_META[cat];
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => handleCategoryChange(cat)}
-                    className={`px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-all cursor-pointer ${
-                      active
-                        ? `bg-gradient-to-r ${catMeta.accentGradient} text-white shadow-sm`
-                        : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]'
-                    }`}
-                  >
-                    {catMeta.shortLabel}
-                  </button>
-                );
-              })}
+            {/* Compact Engine Category Dropdown (All 11 Engines) */}
+            <div className="relative pl-1.5 border-l border-white/10" ref={engineMenuRef}>
+              <button
+                type="button"
+                onClick={() => setEngineMenuOpen((o) => !o)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11.5px] font-medium text-white bg-gradient-to-r ${activeCatMeta.accentGradient} shadow-sm cursor-pointer`}
+              >
+                <span>{activeCatMeta.shortLabel}</span>
+                <ChevronDown
+                  className={`w-3 h-3 transition-transform ${engineMenuOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+
+              {engineMenuOpen && (
+                <div className="absolute left-0 mt-2.5 w-56 max-h-[65vh] overflow-y-auto rounded-xl glass-dock p-1.5 shadow-2xl z-50">
+                  <div className="px-2.5 py-1 text-[10px] font-mono-tech uppercase tracking-wider text-zinc-400">
+                    {ALL_CATEGORIES.length} Procedural Engines
+                  </div>
+                  {ALL_CATEGORIES.map((cat) => {
+                    const m = CATEGORY_META[cat];
+                    const active = wallpaper.category === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => handleCategoryChange(cat)}
+                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left text-[12px] transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-white/12 text-white font-medium'
+                            : 'text-zinc-300 hover:bg-white/[0.06]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: m.dotColor }}
+                          />
+                          <span>{m.label}</span>
+                        </span>
+                        {active && <Check className="w-3.5 h-3.5 text-cyan-300 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Right: Frame Toggle + Motion + Resolution Dropdown + Download */}
-          <div className="pointer-events-auto flex items-center gap-2">
+          {/* Right: Frame Toggle + Motion + Standard & Dedicated MacBook Retina Downloads */}
+          <div className="pointer-events-auto flex items-center gap-2 flex-wrap justify-end">
             {/* Laptop Frame Preview Toggle */}
             <div className="glass-dock rounded-xl p-1 flex items-center gap-1">
               <button
@@ -307,7 +365,7 @@ export function StudioModal({
                 title="Full-Bleed Canvas View (L)"
               >
                 <Maximize2 className="w-3.5 h-3.5 text-cyan-300" />
-                <span className="hidden md:inline">Full Bleed</span>
+                <span className="hidden xl:inline">Full Bleed</span>
               </button>
               <button
                 type="button"
@@ -320,7 +378,7 @@ export function StudioModal({
                 title="Laptop Mockup Preview (L)"
               >
                 <Laptop className="w-3.5 h-3.5 text-fuchsia-300" />
-                <span className="hidden md:inline">Laptop Frame</span>
+                <span className="hidden xl:inline">Laptop Frame</span>
               </button>
 
               {laptopMode && (
@@ -363,18 +421,19 @@ export function StudioModal({
               </button>
             </div>
 
-            {/* Export Resolution Dropdown + Download CTA */}
+            {/* Dual Quality Export Bar: Resolution Picker + Standard Download + Dedicated MacBook Retina Download */}
             <div className="glass-dock rounded-xl p-1 flex items-center gap-1.5">
+              {/* All Resolutions Selector Dropdown */}
               <div className="relative" ref={resMenuRef}>
                 <button
                   type="button"
                   onClick={() => setResMenuOpen((o) => !o)}
-                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-[12px] font-medium text-zinc-200 hover:bg-white/10 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11.5px] font-medium text-zinc-200 hover:bg-white/10 transition-colors cursor-pointer"
                   aria-haspopup="listbox"
                   aria-expanded={resMenuOpen}
                 >
-                  <span className="font-semibold text-white">{selectedRes.label}</span>
-                  <span className="hidden lg:inline font-mono-tech text-[11px] text-zinc-400">
+                  <span className="font-semibold text-white">{selectedRes.badge}</span>
+                  <span className="hidden 2xl:inline font-mono-tech text-[10.5px] text-zinc-400">
                     {selectedRes.shortLabel}
                   </span>
                   <ChevronDown
@@ -387,10 +446,10 @@ export function StudioModal({
                 {resMenuOpen && (
                   <div
                     role="listbox"
-                    className="absolute right-0 mt-2.5 w-64 rounded-xl glass-dock p-1.5 shadow-2xl z-50"
+                    className="absolute right-0 mt-2.5 w-72 rounded-xl glass-dock p-1.5 shadow-2xl z-50"
                   >
-                    <div className="px-2.5 py-1.5 text-[10px] font-mono-tech uppercase tracking-wider text-zinc-500">
-                      Native Pixel Render Target
+                    <div className="px-2.5 py-1.5 text-[10px] font-mono-tech uppercase tracking-wider text-zinc-400">
+                      Native Pixel Export Targets
                     </div>
                     {EXPORT_RESOLUTIONS.map((res) => {
                       const active = res.id === selectedRes.id;
@@ -411,11 +470,18 @@ export function StudioModal({
                           }`}
                         >
                           <div>
-                            <div className="text-[12.5px] font-medium leading-tight">
-                              {res.label}
+                            <div className="flex items-center gap-2">
+                              <span className="text-[12.5px] font-medium leading-tight">
+                                {res.label}
+                              </span>
+                              {res.isRetina && (
+                                <span className="text-[9.5px] font-mono-tech px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-400/30">
+                                  16:10 Retina
+                                </span>
+                              )}
                             </div>
                             <div className="text-[11px] font-mono-tech text-zinc-400 mt-0.5">
-                              {res.shortLabel} · {res.aspect}
+                              {res.shortLabel} · {res.badge}
                             </div>
                           </div>
                           {active && <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
@@ -426,19 +492,42 @@ export function StudioModal({
                 )}
               </div>
 
+              {/* Standard / Selected Target Download Button */}
               <button
                 type="button"
-                onClick={handleDownloadClick}
-                disabled={isExporting}
-                className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-[12.5px] font-semibold text-white bg-gradient-to-r from-indigo-500 via-fuchsia-500 to-cyan-500 hover:brightness-110 disabled:opacity-75 transition-all cursor-pointer active:scale-[0.98] shadow-[0_0_22px_rgba(217,70,239,0.38)]"
+                onClick={handleStandardDownload}
+                disabled={exportingTarget !== null}
+                title={`Download ${selectedRes.label} (${selectedRes.shortLabel} PNG)`}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium text-zinc-100 bg-white/10 hover:bg-white/18 border border-white/15 disabled:opacity-60 transition-all cursor-pointer active:scale-[0.98]"
               >
-                {isExporting ? (
+                {exportingTarget === 'standard' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
-                  <Download className="w-3.5 h-3.5" />
+                  <Download className="w-3.5 h-3.5 text-zinc-200" />
                 )}
                 <span>
-                  {isExporting ? 'Rendering...' : 'Download Wallpaper'}
+                  {exportingTarget === 'standard' ? 'Rendering...' : 'Download'}
+                </span>
+              </button>
+
+              {/* Dedicated MacBook Retina 16:10 Quality Download CTA */}
+              <button
+                type="button"
+                onClick={handleRetinaDownload}
+                disabled={exportingTarget !== null}
+                title={`Export native ${activeRetinaSpec.label} (${activeRetinaSpec.shortLabel} 16:10 PNG)`}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[12px] font-semibold text-white bg-gradient-to-r from-indigo-500 via-fuchsia-500 to-cyan-500 hover:brightness-110 disabled:opacity-65 transition-all cursor-pointer active:scale-[0.98] shadow-[0_0_22px_rgba(217,70,239,0.38)]"
+              >
+                {exportingTarget === 'retina' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {exportingTarget === 'retina' ? 'Rendering Retina...' : 'MacBook Retina'}
+                </span>
+                <span className="hidden md:inline font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-black/30 text-cyan-100 border border-white/20">
+                  {activeRetinaSpec.shortLabel}
                 </span>
               </button>
             </div>
@@ -539,21 +628,20 @@ export function StudioModal({
               {/* Row 2: Variant Selector + Real-time Complexity / Distortion / Grain Sliders */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
                 {/* Variant pills */}
-                <div className="lg:col-span-6 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                <div className="lg:col-span-7 flex items-center gap-1.5 overflow-x-auto no-scrollbar pr-2">
                   <span className="text-[10.5px] font-mono-tech uppercase tracking-wider text-zinc-400 mr-1 shrink-0">
                     Style
                   </span>
-                  {CATEGORY_META[wallpaper.category].variants.map((vName, idx) => {
+                  {activeCatMeta.variants.map((vName, idx) => {
                     const active = wallpaper.variant === idx;
-                    const catMeta = CATEGORY_META[wallpaper.category];
                     return (
                       <button
                         key={vName}
                         type="button"
                         onClick={() => handleVariantChange(idx)}
-                        className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium whitespace-nowrap transition-all cursor-pointer shrink-0 ${
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap transition-all cursor-pointer shrink-0 ${
                           active
-                            ? `bg-gradient-to-r ${catMeta.accentGradient} text-white shadow-sm`
+                            ? `bg-gradient-to-r ${activeCatMeta.accentGradient} text-white shadow-sm`
                             : 'bg-white/[0.04] text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.08]'
                         }`}
                       >
@@ -564,7 +652,7 @@ export function StudioModal({
                 </div>
 
                 {/* Sliders */}
-                <div className="lg:col-span-6 grid grid-cols-3 gap-4">
+                <div className="lg:col-span-5 grid grid-cols-3 gap-3.5">
                   {/* Complexity */}
                   <div className="flex flex-col gap-1.5">
                     <div className="flex items-center justify-between text-[11px]">

@@ -4,14 +4,21 @@ import { ToastMessage } from '../types/wallpaper';
 interface ToastContainerProps {
   toasts: ToastMessage[];
   onDismiss: (id: string) => void;
+  position?: 'bottom-right' | 'top-right';
 }
 
-export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
+export function ToastContainer({
+  toasts,
+  onDismiss,
+  position = 'bottom-right',
+}: ToastContainerProps) {
   if (toasts.length === 0) return null;
 
   return (
     <div
-      className="fixed bottom-5 right-5 z-[100] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none"
+      className={`fixed right-5 z-[100] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none ${
+        position === 'top-right' ? 'top-[76px]' : 'bottom-5'
+      }`}
       aria-live="polite"
     >
       {toasts.map((toast) => (

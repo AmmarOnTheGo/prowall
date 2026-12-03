@@ -1,15 +1,27 @@
 import { useState, useMemo, useCallback } from 'react';
-import { Plus, Shuffle, Layers, Sparkles } from 'lucide-react';
+import {
+  Laptop,
+  Monitor,
+  Mountain,
+  Palette,
+  Gamepad2,
+  Square,
+  Moon,
+  LayoutGrid,
+} from 'lucide-react';
 import {
   CategoryFilter,
+  CollectionGroup,
   ExportResolution,
   ToastMessage,
   WallpaperCategory,
   WallpaperConfig,
 } from './types/wallpaper';
 import {
+  ALL_CATEGORIES,
   CATEGORY_META,
-  EXPORT_RESOLUTIONS,
+  MACBOOK_RETINA_RESOLUTION,
+  STANDARD_HD_RESOLUTION,
   createInitialWallpapers,
   createRandomWallpaper,
   generateRandomBatch,
@@ -21,48 +33,81 @@ import { GalleryCard } from './components/GalleryCard';
 import { StudioModal } from './components/StudioModal';
 import { ToastContainer } from './components/ToastContainer';
 
-const FILTER_OPTIONS: {
-  id: CategoryFilter;
+interface CollectionTabDef {
+  id: CollectionGroup;
   label: string;
-  activeGradient: string;
-  dotColor?: string;
-}[] = [
+  gradient: string;
+  categories?: WallpaperCategory[];
+  matches?: (w: WallpaperConfig) => boolean;
+}
+
+const COLLECTION_TABS: CollectionTabDef[] = [
   {
     id: 'all',
     label: 'All',
-    activeGradient: 'from-indigo-500 via-fuchsia-500 to-cyan-500',
+    gradient: 'from-indigo-500 via-fuchsia-500 to-cyan-500',
   },
   {
-    id: 'mesh',
-    label: 'Mesh Gradients',
-    activeGradient: CATEGORY_META.mesh.accentGradient,
-    dotColor: CATEGORY_META.mesh.dotColor,
+    id: 'scenery',
+    label: 'Scenery',
+    gradient: 'from-amber-400 via-teal-400 to-sky-500',
+    categories: ['scenery', 'landscapes', 'space'],
   },
   {
-    id: 'waves',
-    label: 'Abstract Waves',
-    activeGradient: CATEGORY_META.waves.accentGradient,
-    dotColor: CATEGORY_META.waves.dotColor,
+    id: 'abstract',
+    label: 'Abstract',
+    gradient: 'from-violet-500 via-fuchsia-500 to-cyan-400',
+    categories: ['abstract', 'mesh', 'waves', 'geometric'],
   },
   {
-    id: 'geometric',
-    label: 'Geometric',
-    activeGradient: CATEGORY_META.geometric.accentGradient,
-    dotColor: CATEGORY_META.geometric.dotColor,
+    id: 'fun',
+    label: 'Fun & Playful',
+    gradient: 'from-pink-500 via-amber-400 to-cyan-400',
+    categories: ['fun'],
   },
   {
-    id: 'space',
-    label: 'Space',
-    activeGradient: CATEGORY_META.space.accentGradient,
-    dotColor: CATEGORY_META.space.dotColor,
+    id: 'minimal',
+    label: 'Minimal',
+    gradient: 'from-stone-400 via-teal-300 to-amber-200',
+    categories: ['matte', 'architecture', 'editorial3d', 'swiss'],
+  },
+  {
+    id: 'dark',
+    label: 'Dark',
+    gradient: 'from-zinc-500 via-indigo-500 to-sky-400',
+    categories: ['oled', 'film', 'space'],
+    matches: (w) =>
+      w.category === 'oled' ||
+      w.category === 'film' ||
+      w.category === 'space' ||
+      w.colors.background.toLowerCase() === '#000000' ||
+      (w.category === 'scenery' && (w.variant === 3 || w.variant === 5)),
   },
 ];
+
+function CollectionIcon({ id }: { id: CollectionGroup }) {
+  switch (id) {
+    case 'all':
+      return <LayoutGrid className="w-3.5 h-3.5" />;
+    case 'scenery':
+      return <Mountain className="w-3.5 h-3.5" />;
+    case 'abstract':
+      return <Palette className="w-3.5 h-3.5" />;
+    case 'fun':
+      return <Gamepad2 className="w-3.5 h-3.5" />;
+    case 'minimal':
+      return <Square className="w-3.5 h-3.5" />;
+    case 'dark':
+      return <Moon className="w-3.5 h-3.5" />;
+  }
+}
 
 export default function App() {
   const [wallpapers, setWallpapers] = useState<WallpaperConfig[]>(() =>
     createInitialWallpapers()
   );
-  const [activeFilter, setActiveFilter] = useState<CategoryFilter>('all');
+  const [activeCollection, setActiveCollection] = useState<CollectionGroup>('all');
+  const [activeCategory, setActiveCategory] = useState<CategoryFilter>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [isShuffling, setIsShuffling] = useState(false);
@@ -84,50 +129,72 @@ export default function App() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const matchesCollection = useCallback(
+    (w: WallpaperConfig, colId: CollectionGroup): boolean => {
+      if (colId === 'all') return true;
+      const tab = COLLECTION_TABS.find((t) => t.id === colId);
+      if (!tab) return true;
+      if (tab.matches) return tab.matches(w);
+      return tab.categories ? tab.categories.includes(w.category) : true;
+    },
+    []
+  );
+
+  const visibleSubCategories = useMemo((): WallpaperCategory[] => {
+    if (activeCollection === 'all') return [];
+    const tab = COLLECTION_TABS.find((t) => t.id === activeCollection);
+    const cats = tab?.categories ?? [];
+    return cats.length > 1 ? cats : [];
+  }, [activeCollection]);
+
   const filteredWallpapers = useMemo(() => {
-    if (activeFilter === 'all') return wallpapers;
-    return wallpapers.filter((w) => w.category === activeFilter);
-  }, [wallpapers, activeFilter]);
+    return wallpapers.filter((w) => {
+      if (!matchesCollection(w, activeCollection)) return false;
+      if (activeCategory !== 'all' && w.category !== activeCategory) return false;
+      return true;
+    });
+  }, [wallpapers, activeCollection, activeCategory, matchesCollection]);
 
   const activeWallpaper = useMemo(
     () => wallpapers.find((w) => w.id === selectedId) ?? null,
     [wallpapers, selectedId]
   );
 
+  const handleSelectCollection = useCallback((col: CollectionGroup) => {
+    setActiveCollection(col);
+    setActiveCategory('all');
+  }, []);
+
   const handleRandomizeAll = useCallback(() => {
     setIsShuffling(true);
-    const category = activeFilter === 'all' ? undefined : activeFilter;
-    const freshBatch = generateRandomBatch(12, category);
+    const tab = COLLECTION_TABS.find((t) => t.id === activeCollection);
+    const targetCategory =
+      activeCategory !== 'all'
+        ? activeCategory
+        : activeCollection !== 'all' && tab?.categories?.length
+        ? tab.categories[0]
+        : undefined;
+    const freshBatch = generateRandomBatch(9, targetCategory);
 
-    setWallpapers((prev) => {
-      if (!category) return freshBatch;
-      const others = prev.filter((w) => w.category !== category);
-      return [...freshBatch, ...others];
-    });
+    // Prepend fresh variations at the top while keeping all existing curated wallpapers intact
+    setWallpapers((prev) => [...freshBatch, ...prev]);
 
     pushToast(
-      'Generated fresh procedural seeds',
-      category
-        ? `12 new ${CATEGORY_META[category].label} designs rendered on GPU`
-        : '12 unique WebGL2 designs across all 4 engines',
+      'Added fresh studio variations',
+      targetCategory
+        ? `9 new ${CATEGORY_META[targetCategory].label} designs placed at the top`
+        : `9 new designs added across ${ALL_CATEGORIES.length} engines`,
       'info'
     );
     setTimeout(() => setIsShuffling(false), 320);
-  }, [activeFilter, pushToast]);
-
-  const handleLoadMore = useCallback(() => {
-    const category: WallpaperCategory | undefined =
-      activeFilter === 'all' ? undefined : activeFilter;
-    const more = generateRandomBatch(6, category);
-    setWallpapers((prev) => [...prev, ...more]);
-  }, [activeFilter]);
+  }, [activeCategory, activeCollection, pushToast]);
 
   const handleOpenStudioNew = useCallback(() => {
-    const category = activeFilter === 'all' ? undefined : activeFilter;
+    const category = activeCategory === 'all' ? undefined : activeCategory;
     const fresh = createRandomWallpaper(category);
     setWallpapers((prev) => [fresh, ...prev]);
     setSelectedId(fresh.id);
-  }, [activeFilter]);
+  }, [activeCategory]);
 
   const handleUpdateWallpaper = useCallback((updated: WallpaperConfig) => {
     setWallpapers((prev) =>
@@ -141,7 +208,7 @@ export default function App() {
         const result = await downloadWallpaperPng(config, resolution, time);
         pushToast(
           `${resolution.label} PNG rendered`,
-          `${resolution.shortLabel} · ${result.fileSize} · ${result.renderMs}ms`,
+          `${resolution.badge} · ${resolution.shortLabel} · ${result.fileSize} · ${result.renderMs}ms`,
           'success'
         );
       } catch (err) {
@@ -156,37 +223,43 @@ export default function App() {
     [pushToast]
   );
 
-  const handleQuickDownload4K = useCallback(
+  const handleQuickDownloadStandard = useCallback(
     async (wallpaper: WallpaperConfig) => {
-      const res4k = EXPORT_RESOLUTIONS[0];
-      await handleExport(wallpaper, res4k, 0);
+      await handleExport(wallpaper, STANDARD_HD_RESOLUTION, 0);
+    },
+    [handleExport]
+  );
+
+  const handleQuickDownloadRetina = useCallback(
+    async (wallpaper: WallpaperConfig) => {
+      await handleExport(wallpaper, MACBOOK_RETINA_RESOLUTION, 0);
     },
     [handleExport]
   );
 
   return (
-    <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col relative overflow-x-clip">
-      {/* Lush multi-color ambient studio aurora orbs */}
+    <div className="min-h-screen bg-[#08080b] text-zinc-100 flex flex-col relative overflow-x-clip">
+      {/* Soft, luminous editorial aurora backdrop */}
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
         <div
-          className="absolute -top-36 -left-24 w-[620px] h-[520px] rounded-full blur-[130px] opacity-35"
+          className="absolute -top-44 left-[8%] w-[640px] h-[520px] rounded-full blur-[150px] opacity-30"
           style={{
             background:
-              'radial-gradient(circle, rgba(99,102,241,0.55) 0%, rgba(217,70,239,0.28) 45%, transparent 72%)',
+              'radial-gradient(circle, rgba(99,102,241,0.5) 0%, rgba(217,70,239,0.24) 48%, transparent 72%)',
           }}
         />
         <div
-          className="absolute -top-28 right-[-8%] w-[580px] h-[480px] rounded-full blur-[130px] opacity-30"
+          className="absolute -top-36 right-[6%] w-[580px] h-[480px] rounded-full blur-[150px] opacity-25"
           style={{
             background:
-              'radial-gradient(circle, rgba(6,182,212,0.52) 0%, rgba(16,185,129,0.22) 50%, transparent 72%)',
+              'radial-gradient(circle, rgba(6,182,212,0.48) 0%, rgba(16,185,129,0.18) 50%, transparent 72%)',
           }}
         />
         <div
-          className="absolute top-[42%] left-1/2 -translate-x-1/2 w-[780px] h-[340px] rounded-full blur-[150px] opacity-15"
+          className="absolute bottom-[-120px] left-1/2 -translate-x-1/2 w-[820px] h-[360px] rounded-full blur-[160px] opacity-15"
           style={{
             background:
-              'radial-gradient(circle, rgba(244,63,94,0.45) 0%, rgba(245,158,11,0.3) 45%, transparent 72%)',
+              'radial-gradient(circle, rgba(244,63,94,0.35) 0%, rgba(139,92,246,0.25) 50%, transparent 72%)',
           }}
         />
       </div>
@@ -198,79 +271,56 @@ export default function App() {
         isShuffling={isShuffling}
       />
 
-      <main className="relative z-10 flex-1 max-w-[1440px] w-full mx-auto px-5 sm:px-8 pt-10 pb-20">
-        {/* Vibrant Studio Header */}
-        <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-9">
-          <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11.5px] font-medium text-fuchsia-100 bg-gradient-to-r from-indigo-500/20 via-fuchsia-500/20 to-cyan-500/20 border border-fuchsia-400/30 mb-4 shadow-[0_0_24px_rgba(217,70,239,0.16)]">
-              <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
-              <span>ProWall GPU Engine · Real-Time WebGL2 Shaders</span>
-            </div>
-            <h1 className="font-display text-3xl sm:text-4xl lg:text-[44px] font-bold tracking-tight text-white leading-[1.1]">
-              Infinite 4K{' '}
-              <span className="text-pro-gradient">Procedural Wallpapers.</span>
-            </h1>
-            <p className="text-[15px] text-zinc-300/85 mt-3.5 leading-relaxed">
-              Every frame is synthesized mathematically on your GPU with zero static images.
-              Click any artwork to customize vibrant palettes, complexity, and analog grain —
-              then export native{' '}
-              <span className="text-cyan-300 font-mono-tech text-[13.5px] bg-cyan-500/10 border border-cyan-400/25 px-1.5 py-0.5 rounded">
-                3840×2160
-              </span>{' '}
-              PNGs instantly.
-            </p>
-          </div>
+      <main className="relative z-10 flex-1 max-w-[1400px] w-full mx-auto px-5 sm:px-8 pt-14 pb-24">
+        {/* Centered Aesthetic Editorial Hero */}
+        <section className="text-center max-w-3xl mx-auto mb-11">
+          <h1 className="font-display text-4xl sm:text-5xl lg:text-[54px] font-bold tracking-tight text-white leading-[1.08]">
+            Precision{' '}
+            <span className="text-pro-gradient">4K Wallpapers</span>
+            <br className="hidden sm:inline" /> for Laptops &amp; Studio Displays.
+          </h1>
+          <p className="text-[15.5px] text-zinc-400 mt-4 leading-relaxed max-w-xl mx-auto">
+            Native 16:10 MacBook Retina, laptop, and 4K compositions rendered directly on
+            your GPU — crafted for visual clarity, balanced icon space, and zero scaling blur.
+          </p>
 
-          {/* Colorful live engine metrics card */}
-          <div className="flex items-center gap-3 text-[12px] text-zinc-300 font-mono-tech shrink-0">
-            <div className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500/12 via-fuchsia-500/10 to-cyan-500/12 border border-white/[0.12] flex items-center gap-3 shadow-[0_8px_30px_rgba(99,102,241,0.12)]">
-              <Layers className="w-3.5 h-3.5 text-fuchsia-300" />
-              <span>4 Shader Engines</span>
-              <span className="text-zinc-600">·</span>
-              <span className="text-cyan-200 font-semibold">16 Pro Styles</span>
-              <span className="hidden sm:flex items-center gap-1 ml-1">
-                <span className="w-2 h-2 rounded-full bg-fuchsia-400" />
-                <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                <span className="w-2 h-2 rounded-full bg-amber-400" />
-                <span className="w-2 h-2 rounded-full bg-sky-400" />
-              </span>
-            </div>
+          {/* Subtle frosted resolution quality indicators */}
+          <div className="mt-6 flex items-center justify-center gap-2.5 flex-wrap">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-mono-tech text-zinc-300 bg-white/[0.04] border border-white/[0.08]">
+              <Monitor className="w-3 h-3 text-zinc-400" />
+              <span>Standard HD · 1920×1080</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-mono-tech text-cyan-200 bg-cyan-500/[0.09] border border-cyan-400/25">
+              <Laptop className="w-3 h-3 text-cyan-300" />
+              <span>MacBook Retina 16:10 · 3456×2234</span>
+            </span>
           </div>
         </section>
 
-        {/* Color-Coded Category Filter Bar + Shuffle */}
+        {/* Sleek Centered Floating Glass Collection Bar */}
         <section
-          aria-label="Wallpaper filters"
-          className="flex flex-wrap items-center justify-between gap-4 pb-6 mb-7 border-b border-white/[0.08]"
+          aria-label="Wallpaper collections"
+          className="flex flex-col items-center gap-3 mb-10"
         >
-          <div className="flex items-center gap-2 flex-wrap">
-            {FILTER_OPTIONS.map((filter) => {
-              const active = activeFilter === filter.id;
-              const count =
-                filter.id === 'all'
-                  ? wallpapers.length
-                  : wallpapers.filter((w) => w.category === filter.id).length;
-
+          <div className="glass-surface rounded-2xl p-1.5 flex items-center justify-center gap-1 flex-wrap shadow-[0_14px_40px_-14px_rgba(0,0,0,0.8)]">
+            {COLLECTION_TABS.map((tab) => {
+              const active = activeCollection === tab.id;
+              const count = wallpapers.filter((w) => matchesCollection(w, tab.id)).length;
               return (
                 <button
-                  key={filter.id}
+                  key={tab.id}
                   type="button"
-                  onClick={() => setActiveFilter(filter.id)}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-[13px] font-medium transition-all cursor-pointer border ${
+                  onClick={() => handleSelectCollection(tab.id)}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-[13px] font-medium transition-all cursor-pointer ${
                     active
-                      ? `bg-gradient-to-r ${filter.activeGradient} text-white border-white/25 shadow-[0_0_24px_rgba(217,70,239,0.28)]`
-                      : 'bg-[#15151a] text-zinc-300 border-white/[0.09] hover:text-white hover:border-white/[0.2] hover:bg-white/[0.06]'
+                      ? `bg-gradient-to-r ${tab.gradient} text-white shadow-[0_0_22px_rgba(217,70,239,0.28)]`
+                      : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05]'
                   }`}
                 >
-                  {filter.dotColor && !active && (
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: filter.dotColor }}
-                    />
-                  )}
-                  <span>{filter.label}</span>
+                  <CollectionIcon id={tab.id} />
+                  <span>{tab.label}</span>
                   <span
-                    className={`text-[11px] font-mono-tech ${
+                    className={`text-[10.5px] font-mono-tech ${
                       active ? 'text-white/85' : 'text-zinc-500'
                     }`}
                   >
@@ -281,73 +331,99 @@ export default function App() {
             })}
           </div>
 
-          <button
-            type="button"
-            onClick={handleRandomizeAll}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-[12.5px] font-medium text-fuchsia-100 hover:text-white bg-gradient-to-r from-indigo-500/15 via-fuchsia-500/15 to-cyan-500/15 hover:from-indigo-500/25 hover:via-fuchsia-500/25 hover:to-cyan-500/25 border border-fuchsia-400/25 transition-all cursor-pointer active:scale-[0.98]"
-          >
-            <Shuffle
-              className={`w-3.5 h-3.5 text-cyan-300 transition-transform duration-300 ${
-                isShuffling ? 'rotate-180' : ''
-              }`}
-            />
-            <span>Shuffle Seeds</span>
-          </button>
+          {/* Delicate sub-style pills only when exploring a multi-style collection */}
+          {visibleSubCategories.length > 0 && (
+            <div className="flex items-center justify-center gap-1.5 flex-wrap pt-1">
+              <button
+                type="button"
+                onClick={() => setActiveCategory('all')}
+                className={`px-3 py-1 rounded-full text-[11.5px] font-medium transition-all cursor-pointer border ${
+                  activeCategory === 'all'
+                    ? 'bg-white/14 text-white border-white/25'
+                    : 'bg-white/[0.03] text-zinc-400 border-white/[0.07] hover:text-zinc-200'
+                }`}
+              >
+                All {COLLECTION_TABS.find((t) => t.id === activeCollection)?.label}
+              </button>
+
+              {visibleSubCategories.map((cat) => {
+                const meta = CATEGORY_META[cat];
+                const active = activeCategory === cat;
+                const count = wallpapers.filter(
+                  (w) => matchesCollection(w, activeCollection) && w.category === cat
+                ).length;
+
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setActiveCategory(cat)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-medium transition-all cursor-pointer border ${
+                      active
+                        ? `bg-gradient-to-r ${meta.accentGradient} text-white border-white/25`
+                        : 'bg-white/[0.03] text-zinc-400 border-white/[0.07] hover:text-zinc-100 hover:border-white/[0.16]'
+                    }`}
+                  >
+                    {!active && (
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: meta.dotColor }}
+                      />
+                    )}
+                    <span>{meta.label}</span>
+                    <span
+                      className={`text-[10px] font-mono-tech ${
+                        active ? 'text-white/85' : 'text-zinc-500'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </section>
 
-        {/* Responsive 3-Column Desktop Procedural Gallery Grid */}
-        <section aria-label="Generative wallpaper gallery">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {/* Clean 3-Column Widescreen 16:10 Gallery Grid */}
+        <section aria-label="Curated wallpaper gallery">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
             {filteredWallpapers.map((wallpaper) => (
               <GalleryCard
                 key={wallpaper.id}
                 wallpaper={wallpaper}
                 onSelect={(item) => setSelectedId(item.id)}
-                onQuickDownload={handleQuickDownload4K}
+                onQuickDownloadStandard={handleQuickDownloadStandard}
+                onQuickDownloadRetina={handleQuickDownloadRetina}
               />
             ))}
-          </div>
-
-          {/* Infinite Gallery Expansion */}
-          <div className="mt-12 flex flex-col items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={handleLoadMore}
-              className="group relative inline-flex items-center gap-2.5 px-6 py-3 rounded-xl text-[13.5px] font-semibold text-white bg-gradient-to-r from-indigo-500/20 via-fuchsia-500/20 to-cyan-500/20 hover:from-indigo-500/35 hover:via-fuchsia-500/35 hover:to-cyan-500/35 border border-fuchsia-400/35 hover:border-cyan-300/50 transition-all cursor-pointer active:scale-[0.98] shadow-[0_0_32px_rgba(99,102,241,0.18)]"
-            >
-              <Plus className="w-4 h-4 text-cyan-300 group-hover:rotate-90 transition-transform duration-300" />
-              <span>Generate 6 More Wallpapers</span>
-            </button>
-            <p className="text-[12px] text-zinc-400 font-mono-tech">
-              Infinite client-side procedural seeds · No API quotas
-            </p>
           </div>
         </section>
       </main>
 
-      {/* Vibrant Minimalist Studio Footer */}
-      <footer className="relative z-10 bg-[#09090b]/90">
-        <div className="h-[1px] w-full pro-hairline" />
-        <div className="max-w-[1440px] mx-auto px-5 sm:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[12px] text-zinc-400">
+      {/* Quiet Minimalist Studio Footer */}
+      <footer className="relative z-10 bg-[#08080b]/90">
+        <div className="h-[1px] w-full pro-hairline opacity-70" />
+        <div className="max-w-[1400px] mx-auto px-5 sm:px-8 py-7 flex flex-col sm:flex-row items-center justify-between gap-3 text-[12px] text-zinc-500">
           <div className="flex items-center gap-2.5">
             <span className="font-display font-bold text-[14px]">
               <span className="text-pro-gradient">Pro</span>
               <span className="text-white">Wall</span>
             </span>
-            <span className="text-zinc-600">·</span>
-            <span>Interactive 4K Procedural Wallpaper Studio</span>
+            <span className="text-zinc-700">·</span>
+            <span>{wallpapers.length} Curated Wallpapers · Standard HD &amp; MacBook Retina 16:10</span>
           </div>
           <div className="flex items-center gap-3 font-mono-tech text-[11px]">
-            <span className="text-zinc-500">Studio Shortcuts:</span>
-            <kbd className="px-1.5 py-0.5 rounded bg-indigo-500/15 border border-indigo-400/30 text-indigo-200">
+            <span className="text-zinc-600">Studio:</span>
+            <kbd className="px-1.5 py-0.5 rounded bg-white/[0.04] border border-white/[0.08] text-zinc-300">
               R
             </kbd>
-            <span>New Seed</span>
-            <kbd className="px-1.5 py-0.5 rounded bg-fuchsia-500/15 border border-fuchsia-400/30 text-fuchsia-200">
+            <span>Variation</span>
+            <kbd className="px-1.5 py-0.5 rounded bg-white/[0.04] border border-white/[0.08] text-zinc-300">
               L
             </kbd>
             <span>Laptop Frame</span>
-            <kbd className="px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/30 text-cyan-200">
+            <kbd className="px-1.5 py-0.5 rounded bg-white/[0.04] border border-white/[0.08] text-zinc-300">
               Esc
             </kbd>
             <span>Close</span>
@@ -365,8 +441,12 @@ export default function App() {
         />
       )}
 
-      {/* Instant 4K Render Toast Notifications */}
-      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      {/* Instant 4K & MacBook Retina Render Toast Notifications */}
+      <ToastContainer
+        toasts={toasts}
+        onDismiss={dismissToast}
+        position={activeWallpaper ? 'top-right' : 'bottom-right'}
+      />
     </div>
   );
 }

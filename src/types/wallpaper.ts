@@ -1,4 +1,20 @@
-export type WallpaperCategory = 'mesh' | 'waves' | 'geometric' | 'space';
+export type WallpaperCategory =
+  | 'mesh'
+  | 'waves'
+  | 'geometric'
+  | 'space'
+  | 'architecture'
+  | 'matte'
+  | 'landscapes'
+  | 'editorial3d'
+  | 'swiss'
+  | 'oled'
+  | 'film'
+  | 'scenery'
+  | 'abstract'
+  | 'fun';
+
+export type CollectionGroup = 'all' | 'scenery' | 'abstract' | 'fun' | 'minimal' | 'dark';
 
 export type CategoryFilter = 'all' | WallpaperCategory;
 
@@ -20,7 +36,7 @@ export interface WallpaperConfig {
   name: string;
   subtitle: string;
   category: WallpaperCategory;
-  variant: number; // 0..3 sub-styles per engine
+  variant: number; // 0..5 sub-styles per engine
   seed: number;
   paletteId: string;
   colors: WallpaperColors;
@@ -30,12 +46,14 @@ export interface WallpaperConfig {
 }
 
 export interface ExportResolution {
-  id: '1080p' | 'retina' | '4k' | 'ultrawide';
+  id: 'retina-16' | 'retina' | '4k' | 'ultrawide' | '1080p';
   label: string;
   shortLabel: string;
+  badge: string;
   width: number;
   height: number;
   aspect: string;
+  isRetina?: boolean;
 }
 
 export interface ToastMessage {

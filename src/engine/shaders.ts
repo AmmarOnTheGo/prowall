@@ -16,7 +16,7 @@ void main() {
 }
 `;
 
-const COMMON_GLSL = `
+export const COMMON_GLSL = `
 precision highp float;
 
 in vec2 v_uv;

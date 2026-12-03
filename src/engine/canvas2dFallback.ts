@@ -1,4 +1,6 @@
 import { WallpaperConfig } from '../types/wallpaper';
+import { renderSwissPosterOverlay } from './swissOverlay';
+import { renderFunOverlay } from './funVectorOverlay';
 
 function seededRandom(seed: number): () => number {
   let s = Math.floor(seed) % 2147483647;
@@ -93,6 +95,44 @@ export function renderCanvas2DFallback(
       ctx.lineTo(width, y);
       ctx.stroke();
     }
+  } else if (config.category === 'swiss') {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, width, height);
+    renderSwissPosterOverlay(ctx, config, width, height);
+  } else if (config.category === 'fun') {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, width, height);
+    renderFunOverlay(ctx, config, width, height);
+  } else if (config.category === 'oled') {
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, width, height);
+    const grad = ctx.createRadialGradient(
+      width * 0.65,
+      height * 0.55,
+      0,
+      width * 0.65,
+      height * 0.55,
+      width * 0.45
+    );
+    grad.addColorStop(0, accent);
+    grad.addColorStop(0.3, primary);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+  } else if (
+    config.category === 'matte' ||
+    config.category === 'film' ||
+    config.category === 'architecture' ||
+    config.category === 'landscapes' ||
+    config.category === 'editorial3d'
+  ) {
+    const grad = ctx.createLinearGradient(0, 0, width, height);
+    grad.addColorStop(0, background);
+    grad.addColorStop(0.55, primary);
+    grad.addColorStop(1, secondary);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
   } else {
     // Space fallback
     const nebGrad = ctx.createRadialGradient(

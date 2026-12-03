@@ -6,6 +6,22 @@ import {
   VERTEX_SHADER_SOURCE,
   WAVES_FRAGMENT_SHADER,
 } from './shaders';
+import {
+  ARCHITECTURE_FRAGMENT_SHADER,
+  EDITORIAL3D_FRAGMENT_SHADER,
+  FILM_FRAGMENT_SHADER,
+  LANDSCAPES_FRAGMENT_SHADER,
+  MATTE_FRAGMENT_SHADER,
+  OLED_FRAGMENT_SHADER,
+  SWISS_BG_FRAGMENT_SHADER,
+} from './designerShaders';
+import {
+  ABSTRACT_FRAGMENT_SHADER,
+  FUN_BG_FRAGMENT_SHADER,
+  SCENERY_FRAGMENT_SHADER,
+} from './sceneryFunShaders';
+import { renderSwissPosterOverlay } from './swissOverlay';
+import { renderFunOverlay } from './funVectorOverlay';
 import { renderCanvas2DFallback } from './canvas2dFallback';
 
 interface CompiledProgram {
@@ -40,18 +56,52 @@ function hexToRgbNorm(hex: string): [number, number, number] {
 }
 
 const FRAGMENT_SOURCES: Record<WallpaperCategory, string> = {
+  // Original 4 engines (preserved untouched)
   mesh: MESH_FRAGMENT_SHADER,
   waves: WAVES_FRAGMENT_SHADER,
   geometric: GEOMETRIC_FRAGMENT_SHADER,
   space: SPACE_FRAGMENT_SHADER,
+  // 7 curated designer engines
+  architecture: ARCHITECTURE_FRAGMENT_SHADER,
+  matte: MATTE_FRAGMENT_SHADER,
+  landscapes: LANDSCAPES_FRAGMENT_SHADER,
+  editorial3d: EDITORIAL3D_FRAGMENT_SHADER,
+  swiss: SWISS_BG_FRAGMENT_SHADER,
+  oled: OLED_FRAGMENT_SHADER,
+  film: FILM_FRAGMENT_SHADER,
+  // 3 curated Scenery, Fresh Abstract & Fun/Playful engines
+  scenery: SCENERY_FRAGMENT_SHADER,
+  abstract: ABSTRACT_FRAGMENT_SHADER,
+  fun: FUN_BG_FRAGMENT_SHADER,
 };
+
+function needsVectorOverlay(config: WallpaperConfig): boolean {
+  return (
+    config.category === 'swiss' ||
+    (config.category === 'fun' &&
+      (config.variant === 0 || config.variant === 3 || config.variant === 4))
+  );
+}
+
+function applyVectorOverlay(
+  ctx: CanvasRenderingContext2D,
+  config: WallpaperConfig,
+  width: number,
+  height: number
+): void {
+  if (config.category === 'swiss') {
+    renderSwissPosterOverlay(ctx, config, width, height);
+  } else if (config.category === 'fun') {
+    renderFunOverlay(ctx, config, width, height);
+  }
+}
 
 /**
  * Shared Hardware-Accelerated WebGL2 Procedural Renderer Singleton.
  *
  * Uses a single off-screen WebGL2 context to render unlimited gallery thumbnails,
- * real-time 60fps Studio previews, and native 4K UHD (3840x2160) PNG exports
- * without ever hitting browser WebGL context limits.
+ * real-time 60fps Studio previews, and native MacBook Retina (3456x2234 / 3024x1964)
+ * & 4K UHD (3840x2160) PNG exports without ever hitting browser WebGL context limits.
  */
 class WebGLWallpaperEngine {
   private canvas: HTMLCanvasElement;
@@ -96,16 +146,16 @@ class WebGLWallpaperEngine {
       return;
     }
 
-    let allCompiled = true;
+    let compiledCount = 0;
     (Object.keys(FRAGMENT_SOURCES) as WallpaperCategory[]).forEach((category) => {
       const fs = this.compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SOURCES[category]);
       if (!fs) {
-        allCompiled = false;
+        console.error(`[ProWall WebGL2] Failed compiling shader for ${category}`);
         return;
       }
       const program = gl.createProgram();
       if (!program) {
-        allCompiled = false;
+        gl.deleteShader(fs);
         return;
       }
       gl.attachShader(program, vs);
@@ -114,12 +164,12 @@ class WebGLWallpaperEngine {
       gl.deleteShader(fs);
 
       if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-        console.error(`[AuraWall WebGL2] Link error (${category}):`, gl.getProgramInfoLog(program));
+        console.error(`[ProWall WebGL2] Link error (${category}):`, gl.getProgramInfoLog(program));
         gl.deleteProgram(program);
-        allCompiled = false;
         return;
       }
 
+      compiledCount += 1;
       this.programs[category] = {
         program,
         uniforms: {
@@ -139,7 +189,7 @@ class WebGLWallpaperEngine {
     });
 
     gl.deleteShader(vs);
-    this.ready = allCompiled;
+    this.ready = compiledCount > 0;
 
     this.canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
@@ -160,7 +210,7 @@ class WebGLWallpaperEngine {
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
     if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-      console.error('[AuraWall WebGL2] Shader compile error:', gl.getShaderInfoLog(shader));
+      console.error('[ProWall WebGL2] Shader compile error:', gl.getShaderInfoLog(shader));
       gl.deleteShader(shader);
       return null;
     }
@@ -222,7 +272,7 @@ class WebGLWallpaperEngine {
 
   /**
    * Renders the procedural wallpaper at exact dimensions and copies it
-   * onto a visible 2D canvas element.
+   * onto a visible 2D canvas element (with vector pass for Swiss posters).
    */
   public renderToCanvas(
     target: HTMLCanvasElement,
@@ -244,14 +294,17 @@ class WebGLWallpaperEngine {
 
     if (this.drawInternal(config, safeW, safeH, time)) {
       ctx.drawImage(this.canvas, 0, 0, safeW, safeH);
+      if (needsVectorOverlay(config)) {
+        applyVectorOverlay(ctx, config, safeW, safeH);
+      }
     } else {
       renderCanvas2DFallback(ctx, config, safeW, safeH);
     }
   }
 
   /**
-   * Off-screen true native multi-resolution PNG export (up to 3840x2160 4K UHD).
-   * Zero blurry upscaling: executes fragment shaders directly at target pixel density.
+   * Off-screen true native multi-resolution PNG export
+   * (Standard HD 1920x1080, MacBook Retina 3024x1964 / 3456x2234, 4K UHD 3840x2160).
    */
   public async exportToPngBlob(
     config: WallpaperConfig,
@@ -263,6 +316,30 @@ class WebGLWallpaperEngine {
 
     if (this.drawInternal(config, width, height, time)) {
       this.gl?.finish();
+
+      // For Swiss Posters & illustrated Fun themes, composite crisp native-resolution vectors onto 2D canvas
+      if (needsVectorOverlay(config)) {
+        const composite = document.createElement('canvas');
+        composite.width = width;
+        composite.height = height;
+        const ctx = composite.getContext('2d', { alpha: false });
+        if (!ctx) throw new Error('2D Canvas context unavailable');
+        ctx.drawImage(this.canvas, 0, 0, width, height);
+        applyVectorOverlay(ctx, config, width, height);
+
+        const blob = await new Promise<Blob>((resolve, reject) => {
+          composite.toBlob(
+            (result) => {
+              if (result) resolve(result);
+              else reject(new Error('Failed to encode composite frame to PNG'));
+            },
+            'image/png',
+            1.0
+          );
+        });
+        return { blob, renderMs: Math.round(performance.now() - start) };
+      }
+
       const blob = await new Promise<Blob>((resolve, reject) => {
         this.canvas.toBlob(
           (result) => {
